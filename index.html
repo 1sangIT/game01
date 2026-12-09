@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEON BEAT - 리듬액션 게임</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js (신시사이저 기반 실시간 오디오 엔진) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Orbitron & Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 커스텀 스타일 및 네온 효과 */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #070710;
+            color: #ffffff;
+            font-family: 'Orbitron', 'Noto Sans KR', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 배경 그리드 애니메이션 */
+        .cyber-bg {
+            position: fixed;
+            inset: 0;
+            background: 
+                radial-gradient(circle at 50% 30%, rgba(45, 20, 80, 0.4) 0%, rgba(7, 7, 16, 0.95) 70%),
+                linear-gradient(rgba(0, 243, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 243, 255, 0.05) 1px, transparent 1px);
+            background-size: 100% 100%, 40px 40px, 40px 40px;
+            z-index: -1;
+        }
+
+        /* 네온 텍스트 효과 */
+        .neon-text-cyan {
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.8), 0 0 20px rgba(0, 243, 255, 0.5);
+        }
+        .neon-text-pink {
+            text-shadow: 0 0 10px rgba(255, 0, 127, 0.8), 0 0 20px rgba(255, 0, 127, 0.5);
+        }
+        .neon-text-gold {
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.8), 0 0 20px rgba(255, 215, 0, 0.5);
+        }
+
+        /* 네온 버튼 스타일 */
+        .btn-neon {
+            background: linear-gradient(135deg, rgba(0, 243, 255, 0.15), rgba(255, 0, 127, 0.15));
+            border: 2px solid #00f3ff;
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.4), inset 0 0 10px rgba(0, 243, 255, 0.2);
+            transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .btn-neon:hover {
+            background: linear-gradient(135deg, rgba(0, 243, 255, 0.35), rgba(255, 0, 127, 0.35));
+            box-shadow: 0 0 25px rgba(0, 243, 255, 0.8), inset 0 0 15px rgba(0, 243, 255, 0.4);
+            transform: translateY(-2px);
+        }
+        .btn-neon:active {
+            transform: translateY(1px);
+        }
+
+        /* 난이도 선택 라디오 버튼 */
+        .diff-btn.active {
+            background: #ff007f;
+            border-color: #ff007f;
+            color: white;
+            box-shadow: 0 0 20px rgba(255, 0, 127, 0.8);
+        }
+
+        /* 캔버스 컨테이너 */
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 520px;
+            height: 100vh;
+            max-height: 900px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.9), 0 0 30px rgba(0, 243, 255, 0.15);
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(10, 10, 22, 0.85);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            flex: 1;
+        }
+
+        /* 하단 터치/키보드 컨트롤 패드 (캔버스 외부 배치) */
+        .control-pad {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            padding: 10px 12px 16px 12px;
+            background: #090914;
+            border-top: 2px solid rgba(0, 243, 255, 0.3);
+            z-index: 10;
+        }
+
+        .lane-btn {
+            height: 68px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 1.25rem;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.05);
+            transition: transform 0.05s, background 0.05s, box-shadow 0.05s;
+            cursor: pointer;
+        }
+
+        /* 각 레인별 테마 색상 */
+        .lane-btn[data-lane="0"] { border-color: rgba(0, 243, 255, 0.5); color: #00f3ff; }
+        .lane-btn[data-lane="1"] { border-color: rgba(255, 0, 127, 0.5); color: #ff007f; }
+        .lane-btn[data-lane="2"] { border-color: rgba(255, 0, 127, 0.5); color: #ff007f; }
+        .lane-btn[data-lane="3"] { border-color: rgba(0, 243, 255, 0.5); color: #00f3ff; }
+
+        /* 버튼 눌림 효과 */
+        .lane-btn[data-lane="0"].pressed {
+            background: rgba(0, 243, 255, 0.45);
+            box-shadow: 0 0 25px #00f3ff;
+            transform: scale(0.95);
+            color: #fff;
+        }
+        .lane-btn[data-lane="1"].pressed {
+            background: rgba(255, 0, 127, 0.45);
+            box-shadow: 0 0 25px #ff007f;
+            transform: scale(0.95);
+            color: #fff;
+        }
+        .lane-btn[data-lane="2"].pressed {
+            background: rgba(255, 0, 127, 0.45);
+            box-shadow: 0 0 25px #ff007f;
+            transform: scale(0.95);
+            color: #fff;
+        }
+        .lane-btn[data-lane="3"].pressed {
+            background: rgba(0, 243, 255, 0.45);
+            box-shadow: 0 0 25px #00f3ff;
+            transform: scale(0.95);
+            color: #fff;
+        }
+
+        /* 모달 오버레이 */
+        .overlay-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(7, 7, 18, 0.92);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            z-index: 30;
+            text-align: center;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="cyber-bg"></div>
+
+    <!-- 메인 게임 컨테이너 -->
+    <div id="game-container">
+        
+        <!-- 상단 HUD (점수, 콤보, 진행률, 일시정지 버튼) -->
+        <div class="flex items-center justify-between px-4 py-3 bg-slate-950/90 border-b border-cyan-500/30 z-10">
+            <div>
+                <div class="text-xs text-cyan-400 tracking-wider">SCORE</div>
+                <div id="hud-score" class="text-xl sm:text-2xl font-black text-white">000000</div>
+            </div>
+            
+            <div class="text-center">
+                <div class="text-xs text-pink-400 tracking-wider">ACCURACY</div>
+                <div id="hud-acc" class="text-base sm:text-lg font-bold text-gray-200">100.0%</div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <div class="text-right">
+                    <div class="text-xs text-amber-400 tracking-wider">MAX COMBO</div>
+                    <div id="hud-max-combo" class="text-base sm:text-lg font-bold text-amber-300">0</div>
+                </div>
+                <button id="btn-pause" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white transition" title="일시정지 (ESC)">
+                    <!-- 일시정지 아이콘 SVG -->
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- 곡 진행률 프로그레스 바 -->
+        <div class="w-full h-1.5 bg-slate-900">
+            <div id="progress-bar" class="h-full bg-gradient-to-r from-cyan-400 via-pink-500 to-amber-400 w-0 transition-all duration-100"></div>
+        </div>
+
+        <!-- 리듬 노트 렌더링 캔버스 -->
+        <canvas id="rhythm-canvas"></canvas>
+
+        <!-- 하단 컨트롤 패드 (키보드 D F J K 및 모바일 터치 겸용) -->
+        <div class="control-pad">
+            <button class="lane-btn" data-lane="0" id="pad-0">
+                <span>D</span>
+                <span class="text-[10px] opacity-60 font-normal mt-0.5">LANE 1</span>
+            </button>
+            <button class="lane-btn" data-lane="1" id="pad-1">
+                <span>F</span>
+                <span class="text-[10px] opacity-60 font-normal mt-0.5">LANE 2</span>
+            </button>
+            <button class="lane-btn" data-lane="2" id="pad-2">
+                <span>J</span>
+                <span class="text-[10px] opacity-60 font-normal mt-0.5">LANE 3</span>
+            </button>
+            <button class="lane-btn" data-lane="3" id="pad-3">
+                <span>K</span>
+                <span class="text-[10px] opacity-60 font-normal mt-0.5">LANE 4</span>
+            </button>
+        </div>
+
+        <!-- 1. 시작 메인 화면 오버레이 -->
+        <div id="start-screen" class="overlay-screen">
+            <div class="mb-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/40 text-cyan-300 text-xs tracking-widest">
+                WEB AUDIO SYNTH ENGINE
+            </div>
+            <h1 class="text-4xl sm:text-5xl font-black tracking-wider mb-2 neon-text-cyan text-white">
+                NEON BEAT
+            </h1>
+            <p class="text-pink-400 font-bold text-sm sm:text-base mb-6 tracking-widest neon-text-pink">
+                CYBERPUNK 4-KEY RHYTHM ACTION
+            </p>
+
+            <!-- 곡 정보 카드 -->
+            <div class="w-full max-w-sm bg-slate-900/90 border border-slate-700/80 rounded-2xl p-4 mb-6 shadow-xl">
+                <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-800">
+                    <span class="text-xs text-slate-400">TRACK</span>
+                    <span class="text-sm font-bold text-cyan-300">Cyber Overdrive (Original Synth)</span>
+                </div>
+                <div class="flex justify-between items-center mb-4">
+                    <span class="text-xs text-slate-400">BPM / LENGTH</span>
+                    <span class="text-sm font-bold text-white">128 BPM / 45 SEC</span>
+                </div>
+
+                <!-- 난이도 선택 -->
+                <div class="text-left mb-2 text-xs text-slate-400">SELECT DIFFICULTY</div>
+                <div class="grid grid-cols-3 gap-2 mb-4">
+                    <button class="diff-btn py-2 px-3 rounded-xl border border-slate-600 text-xs sm:text-sm font-bold text-slate-300 transition" data-diff="EASY">
+                        EASY
+                    </button>
+                    <button class="diff-btn active py-2 px-3 rounded-xl border border-slate-600 text-xs sm:text-sm font-bold text-slate-300 transition" data-diff="NORMAL">
+                        NORMAL
+                    </button>
+                    <button class="diff-btn py-2 px-3 rounded-xl border border-slate-600 text-xs sm:text-sm font-bold text-slate-300 transition" data-diff="HARD">
+                        HARD
+                    </button>
+                </div>
+
+                <!-- 노트 낙하 속도 조절 -->
+                <div class="flex justify-between items-center text-xs text-slate-400 mb-1">
+                    <span>NOTE SPEED</span>
+                    <span id="speed-label" class="text-cyan-400 font-bold">1.0x</span>
+                </div>
+                <input id="speed-slider" type="range" min="0.7" max="1.8" step="0.1" value="1.0" class="w-full accent-cyan-400 cursor-pointer">
+            </div>
+
+            <!-- 조작법 안내 -->
+            <div class="text-xs text-slate-400 mb-6 leading-relaxed">
+                PC 키보드 <span class="text-white font-bold px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600">D</span>
+                <span class="text-white font-bold px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600">F</span>
+                <span class="text-white font-bold px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600">J</span>
+                <span class="text-white font-bold px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600">K</span> 
+                또는 하단 패드 터치로 노트를 연주하세요!
+            </div>
+
+            <button id="btn-start" class="btn-neon w-full max-w-xs py-4 rounded-2xl text-xl font-black tracking-widest text-white cursor-pointer">
+                GAME START
+            </button>
+        </div>
+
+        <!-- 2. 일시정지 화면 오버레이 -->
+        <div id="pause-screen" class="overlay-screen hidden">
+            <h2 class="text-3xl font-black text-cyan-400 mb-6 neon-text-cyan">PAUSED</h2>
+            <div class="flex flex-col gap-3 w-full max-w-xs">
+                <button id="btn-resume" class="btn-neon py-3.5 rounded-xl font-bold text-lg text-white">
+                    계속하기 (RESUME)
+                </button>
+                <button id="btn-restart-pause" class="py-3.5 rounded-xl font-bold text-base bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 transition">
+                    다시 시작 (RESTART)
+                </button>
+                <button id="btn-quit" class="py-3.5 rounded-xl font-bold text-base bg-rose-950/80 hover:bg-rose-900 border border-rose-700 text-rose-200 transition">
+                    메인 메뉴 (QUIT)
+                </button>
+            </div>
+        </div>
+
+        <!-- 3. 결과 화면 오버레이 -->
+        <div id="result-screen" class="overlay-screen hidden">
+            <div class="text-xs text-cyan-400 tracking-widest mb-1">STAGE CLEAR</div>
+            <h2 class="text-3xl font-black text-white mb-2">RESULT</h2>
+            
+            <!-- 랭크 표시 -->
+            <div id="result-rank" class="text-7xl font-black my-3 neon-text-gold text-amber-400">
+                S
+            </div>
+
+            <div class="w-full max-w-sm bg-slate-900/90 border border-slate-700 rounded-2xl p-5 mb-6 space-y-2.5 text-sm">
+                <div class="flex justify-between border-b border-slate-800 pb-2">
+                    <span class="text-slate-400">TOTAL SCORE</span>
+                    <span id="res-score" class="font-black text-xl text-white">0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">MAX COMBO</span>
+                    <span id="res-combo" class="font-bold text-amber-300">0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">ACCURACY</span>
+                    <span id="res-acc" class="font-bold text-cyan-300">100%</span>
+                </div>
+                <div class="pt-2 border-t border-slate-800 grid grid-cols-2 gap-2 text-xs">
+                    <div class="flex justify-between bg-slate-950 px-3 py-1.5 rounded-lg">
+                        <span class="text-cyan-400 font-bold">PERFECT</span>
+                        <span id="res-perfect" class="font-bold">0</span>
+                    </div>
+                    <div class="flex justify-between bg-slate-950 px-3 py-1.5 rounded-lg">
+                        <span class="text-emerald-400 font-bold">GREAT</span>
+                        <span id="res-great" class="font-bold">0</span>
+                    </div>
+                    <div class="flex justify-between bg-slate-950 px-3 py-1.5 rounded-lg">
+                        <span class="text-amber-400 font-bold">GOOD</span>
+                        <span id="res-good" class="font-bold">0</span>
+                    </div>
+                    <div class="flex justify-between bg-slate-950 px-3 py-1.5 rounded-lg">
+                        <span class="text-rose-500 font-bold">MISS</span>
+                        <span id="res-miss" class="font-bold">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex gap-3 w-full max-w-sm">
+                <button id="btn-retry" class="btn-neon flex-1 py-3.5 rounded-xl font-bold text-white">
+                    다시 플레이
+                </button>
+                <button id="btn-home" class="flex-1 py-3.5 rounded-xl font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white transition">
+                    메인으로
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * NEON BEAT - 4-Key Cyberpunk Rhythm Game
+         * Tone.js 신시사이저 오디오 엔진 + HTML5 Canvas 60FPS 렌더링
+         * ============================================================================
+         */
+
+        // 1. 게임 설정 및 상수 정의
+        const CONFIG = {
+            BPM: 128,
+            LANES: 4,
+            KEYS: ['d', 'f', 'j', 'k'],
+            LANE_COLORS: ['#00f3ff', '#ff007f', '#ff007f', '#00f3ff'],
+            // 판정 허용 오차 (초 단위)
+            WINDOWS: {
+                PERFECT: 0.055, // ±55ms
+                GREAT: 0.110,   // ±110ms
+                GOOD: 0.165,    // ±165ms
+                MISS: 0.220     // 220ms 초과 시 미스
+            },
+            BASE_SCROLL_TIME: 1.35, // 노트가 화면 상단에서 판정선까지 내려오는 기본 시간(초)
+            SONG_DURATION: 44       // 총 플레이 시간 (초)
+        };
+
+        // 2. 게임 상태 관리 객체
+        const state = {
+            status: 'MENU', // 'MENU', 'PLAYING', 'PAUSED', 'RESULT'
+            difficulty: 'NORMAL',
+            speedMultiplier: 1.0,
+            score: 0,
+            combo: 0,
+            maxCombo: 0,
+            judgments: { PERFECT: 0, GREAT: 0, GOOD: 0, MISS: 0 },
+            notes: [],          // 생성된 노트 배열 { time, lane, hit, missed, pitch }
+            particles: [],      // 타격 파티클 이펙트 배열
+            floatingTexts: [],  // 판정 텍스트 애니메이션 배열
+            laneBeams: [0, 0, 0, 0], // 레인 터치 시 빛기둥 투명도 (0 ~ 1)
+            keyPressed: [false, false, false, false],
+            startTime: 0,
+            pauseStartTime: 0,
+            totalPausedTime: 0,
+            animFrameId: null
+        };
+
+        // 3. DOM 요소 캐싱
+        const canvas = document.getElementById('rhythm-canvas');
+        const ctx = canvas.getContext('2d');
+        const hudScore = document.getElementById('hud-score');
+        const hudAcc = document.getElementById('hud-acc');
+        const hudMaxCombo = document.getElementById('hud-max-combo');
+        const progressBar = document.getElementById('progress-bar');
+
+        const startScreen = document.getElementById('start-screen');
+        const pauseScreen = document.getElementById('pause-screen');
+        const resultScreen = document.getElementById('result-screen');
+
+        // 4. 캔버스 반응형 리사이즈 처리
+        let canvasWidth = 0;
+        let canvasHeight = 0;
+        let hitLineY = 0;
+        let laneWidth = 0;
+
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.scale(dpr, dpr);
+
+            canvasWidth = rect.width;
+            canvasHeight = rect.height;
+            laneWidth = canvasWidth / CONFIG.LANES;
+            hitLineY = canvasHeight - 48; // 캔버스 하단에서 48px 위를 판정선으로 설정
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // 5. Tone.js 오디오 신시사이저 엔진 초기화
+        let audioInitialized = false;
+        let bgmSequence = null;
+        let drumSequence = null;
+        let leadSynth = null;
+        let bassSynth = null;
+        let hitSynth = null;
+        let kickSynth = null;
+        let snareSynth = null;
+
+        async function initAudio() {
+            if (audioInitialized) return;
+            await Tone.start();
+
+            // 리드 신시사이저 (멜로디)
+            leadSynth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: 'sawtooth' },
+                envelope: { attack: 0.01, decay: 0.2, sustain: 0.2, release: 0.4 },
+                volume: -10
+            }).toDestination();
+
+            // 베이스 신시사이저
+            bassSynth = new Tone.MonoSynth({
+                oscillator: { type: 'square' },
+                filter: { Q: 2, type: 'lowpass', rolloff: -24 },
+                envelope: { attack: 0.01, decay: 0.15, sustain: 0.4, release: 0.2 },
+                filterEnvelope: { attack: 0.01, decay: 0.1, sustain: 0.2, baseFrequency: 80, octaves: 3 },
+                volume: -8
+            }).toDestination();
+
+            // 킥 드럼
+            kickSynth = new Tone.MembraneSynth({
+                pitchDecay: 0.05,
+                octaves: 6,
+                oscillator: { type: 'sine' },
+                envelope: { attack: 0.001, decay: 0.25, sustain: 0.01, release: 0.4 },
+                volume: -4
+            }).toDestination();
+
+            // 스네어 / 하이햇 노이즈
+            snareSynth = new Tone.NoiseSynth({
+                noise: { type: 'white' },
+                envelope: { attack: 0.001, decay: 0.12, sustain: 0 },
+                volume: -12
+            }).toDestination();
+
+            // 노트 타격 효과음 (키음 느낌)
+            hitSynth = new Tone.Synth({
+                oscillator: { type: 'triangle' },
+                envelope: { attack: 0.005, decay: 0.08, sustain: 0, release: 0.1 },
+                volume: -9
+            }).toDestination();
+
+            Tone.Transport.bpm.value = CONFIG.BPM;
+            audioInitialized = true;
+        }
+
+        // 6. 절차적 비트맵(채보) 및 신스웨이브 음악 데이터 생성
+        function generateChartAndMusic(difficulty) {
+            const beatSec = 60 / CONFIG.BPM; // 1비트(4분음표) 시간 (약 0.46875초)
+            const eighthSec = beatSec / 2;   // 8분음표 시간
+            const sixteenthSec = beatSec / 4;// 16분음표 시간
+
+            const notes = [];
+            const melodyScale = ['C4', 'D#4', 'F4', 'G4', 'A#4', 'C5', 'D#5', 'G5'];
+            const bassProgression = ['C2', 'C2', 'G#1', 'G#1', 'A#1', 'A#1', 'G1', 'G1'];
+
+            // 2초의 준비 시간 후 노트 시작, 42초까지 생성
+            let currentTime = 2.0;
+            let step = 0;
+
+            while (currentTime < CONFIG.SONG_DURATION - 2.0) {
+                const bar = Math.floor(step / 16);
+                const beatInBar = step % 16;
+
+                // 난이도별 노트 밀도 조절
+                let spawnNote = false;
+                let doubleNote = false;
+
+                if (difficulty === 'EASY') {
+                    // 4분음표 위주
+                    if (beatInBar % 4 === 0) spawnNote = true;
+                } else if (difficulty === 'NORMAL') {
+                    // 4분음표 + 8분음표 엇박
+                    if (beatInBar % 4 === 0 || (beatInBar % 4 === 2 && (bar % 2 === 1 || beatInBar >= 8))) {
+                        spawnNote = true;
+                    }
+                    if (bar >= 8 && beatInBar === 0) doubleNote = true;
+                } else if (difficulty === 'HARD') {
+                    // 빠른 8분음표 및 16분음표 트릴 패턴
+                    if (beatInBar % 2 === 0) spawnNote = true;
+                    if (bar % 4 === 3 && beatInBar >= 12) spawnNote = true; // 마디 끝 16분음표 연타
+                    if (beatInBar % 8 === 0) doubleNote = true;
+                }
+
+                if (spawnNote) {
+                    // 패턴이 자연스럽게 흐르도록 레인 배치
+                    const patternIndex = (step + bar * 3) % 7;
+                    const laneMap = [0, 1, 2, 3, 2, 1, 0];
+                    const lane = laneMap[patternIndex];
+                    const pitch = melodyScale[(step + lane) % melodyScale.length];
+
+                    notes.push({
+                        time: currentTime,
+                        lane: lane,
+                        hit: false,
+                        missed: false,
+                        pitch: pitch
+                    });
+
+                    // 동시치기(코드 노트) 추가
+                    if (doubleNote) {
+                        const secondLane = (lane + 2) % 4;
+                        notes.push({
+                            time: currentTime,
+                            lane: secondLane,
+                            hit: false,
+                            missed: false,
+                            pitch: melodyScale[(step + secondLane + 2) % melodyScale.length]
+                        });
+                    }
+                }
+
+                currentTime += sixteenthSec;
+                step++;
+            }
+
+            // 배경 신스웨이브 BGM 시퀀스 구성
+            if (bgmSequence) bgmSequence.dispose();
+            if (drumSequence) drumSequence.dispose();
+
+            let musicStep = 0;
+            bgmSequence = new Tone.Loop((time) => {
+                const bar = Math.floor(musicStep / 8) % bassProgression.length;
+                const bassNote = bassProgression[bar];
+
+                // 8분음표 아르페지오 베이스
+                bassSynth.triggerAttackRelease(bassNote, '16n', time);
+
+                // 4박자마다 리드 패드 화음
+                if (musicStep % 8 === 0) {
+                    const chordRoot = melodyScale[bar % 4];
+                    const chordFifth = melodyScale[(bar % 4) + 3];
+                    leadSynth.triggerAttackRelease([chordRoot, chordFifth], '2n', time);
+                }
+                musicStep++;
+            }, '8n').start(0);
+
+            let drumStep = 0;
+            drumSequence = new Tone.Loop((time) => {
+                // 정박 킥 드럼 (4-on-the-floor)
+                if (drumStep % 2 === 0) {
+                    kickSynth.triggerAttackRelease('C1', '8n', time);
+                }
+                // 2, 4박자 스네어 + 매 8분음표 하이햇
+                if (drumStep % 4 === 2) {
+                    snareSynth.triggerAttackRelease('16n', time);
+                }
+                drumStep++;
+            }, '8n').start(0);
+
+            return notes;
+        }
+
+        // 7. 게임 시작 / 일시정지 / 재개 / 종료 제어
+        async function startGame() {
+            await initAudio();
+            resizeCanvas();
+
+            // 상태 초기화
+            state.score = 0;
+            state.combo = 0;
+            state.maxCombo = 0;
+            state.judgments = { PERFECT: 0, GREAT: 0, GOOD: 0, MISS: 0 };
+            state.particles = [];
+            state.floatingTexts = [];
+            state.laneBeams = [0, 0, 0, 0];
+            state.totalPausedTime = 0;
+
+            // 채보 및 BGM 생성
+            state.notes = generateChartAndMusic(state.difficulty);
+
+            // UI 전환
+            startScreen.classList.add('hidden');
+            pauseScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            updateHUD();
+
+            // 오디오 트랜스포트 시작
+            Tone.Transport.stop();
+            Tone.Transport.position = 0;
+            Tone.Transport.start();
+
+            state.startTime = performance.now() / 1000;
+            state.status = 'PLAYING';
+
+            if (state.animFrameId) cancelAnimationFrame(state.animFrameId);
+            gameLoop();
+        }
+
+        function pauseGame() {
+            if (state.status !== 'PLAYING') return;
+            state.status = 'PAUSED';
+            state.pauseStartTime = performance.now() / 1000;
+            Tone.Transport.pause();
+            pauseScreen.classList.remove('hidden');
+        }
+
+        function resumeGame() {
+            if (state.status !== 'PAUSED') return;
+            const pausedDuration = (performance.now() / 1000) - state.pauseStartTime;
+            state.totalPausedTime += pausedDuration;
+            state.status = 'PLAYING';
+            Tone.Transport.start();
+            pauseScreen.classList.add('hidden');
+            gameLoop();
+        }
+
+        function quitToMenu() {
+            state.status = 'MENU';
+            Tone.Transport.stop();
+            if (state.animFrameId) cancelAnimationFrame(state.animFrameId);
+            pauseScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+        }
+
+        function finishGame() {
+            state.status = 'RESULT';
+            Tone.Transport.stop();
+            if (state.animFrameId) cancelAnimationFrame(state.animFrameId);
+
+            // 정확도 및 랭크 계산
+            const acc = calculateAccuracy();
+            let rank = 'C';
+            let rankColor = 'text-slate-300';
+
+            if (acc >= 98 && state.judgments.MISS === 0) {
+                rank = 'S+';
+                rankColor = 'text-cyan-300 neon-text-cyan';
+            } else if (acc >= 95) {
+                rank = 'S';
+                rankColor = 'text-amber-400 neon-text-gold';
+            } else if (acc >= 88) {
+                rank = 'A';
+                rankColor = 'text-pink-400 neon-text-pink';
+            } else if (acc >= 75) {
+                rank = 'B';
+                rankColor = 'text-emerald-400';
+            }
+
+            // 결과 화면 데이터 바인딩
+            const rankEl = document.getElementById('result-rank');
+            rankEl.textContent = rank;
+            rankEl.className = `text-7xl font-black my-3 ${rankColor}`;
+
+            document.getElementById('res-score').textContent = state.score.toLocaleString();
+            document.getElementById('res-combo').textContent = state.maxCombo;
+            document.getElementById('res-acc').textContent = `${acc.toFixed(1)}%`;
+            document.getElementById('res-perfect').textContent = state.judgments.PERFECT;
+            document.getElementById('res-great').textContent = state.judgments.GREAT;
+            document.getElementById('res-good').textContent = state.judgments.GOOD;
+            document.getElementById('res-miss').textContent = state.judgments.MISS;
+
+            resultScreen.classList.remove('hidden');
+        }
+
+        // 현재 게임 경과 시간(초) 반환
+        function getElapsedTime() {
+            return (performance.now() / 1000) - state.startTime - state.totalPausedTime;
+        }
+
+        // 8. 입력 및 판정 처리 로직
+        function handleLanePress(lane) {
+            if (lane < 0 || lane >= CONFIG.LANES) return;
+
+            // 시각적 레인 빔 및 버튼 눌림 표시
+            state.laneBeams[lane] = 1.0;
+            const padEl = document.getElementById(`pad-${lane}`);
+            if (padEl) padEl.classList.add('pressed');
+
+            if (state.status !== 'PLAYING') return;
+
+            const currentTime = getElapsedTime();
+            let targetNote = null;
+            let minDiff = Infinity;
+
+            // 해당 레인에서 아직 처리되지 않은 가장 가까운 노트 탐색
+            for (let i = 0; i < state.notes.length; i++) {
+                const note = state.notes[i];
+                if (note.lane === lane && !note.hit && !note.missed) {
+                    const diff = Math.abs(note.time - currentTime);
+                    if (diff < minDiff) {
+                        minDiff = diff;
+                        targetNote = note;
+                    }
+                }
+            }
+
+            // 판정 윈도우 내에 노트가 있는 경우
+            if (targetNote && minDiff <= CONFIG.WINDOWS.MISS) {
+                targetNote.hit = true;
+
+                // 키음 재생
+                if (hitSynth) {
+                    hitSynth.triggerAttackRelease(targetNote.pitch, '32n');
+                }
+
+                let judgment = 'GOOD';
+                let points = 100;
+                let color = '#fbbf24'; // Amber
+
+                if (minDiff <= CONFIG.WINDOWS.PERFECT) {
+                    judgment = 'PERFECT';
+                    points = 300;
+                    color = '#00f3ff'; // Cyan
+                } else if (minDiff <= CONFIG.WINDOWS.GREAT) {
+                    judgment = 'GREAT';
+                    points = 200;
+                    color = '#34d399'; // Emerald
+                }
+
+                state.judgments[judgment]++;
+                state.combo++;
+                if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+
+                // 콤보 보너스 적용 점수 합산
+                const comboMultiplier = 1 + Math.min(state.combo, 100) * 0.01;
+                state.score += Math.round(points * comboMultiplier);
+
+                // 시각 이펙트 생성
+                spawnHitParticles(lane, color);
+                spawnFloatingText(judgment, color);
+                updateHUD();
+            }
+        }
+
+        function handleLaneRelease(lane) {
+            const padEl = document.getElementById(`pad-${lane}`);
+            if (padEl) padEl.classList.remove('pressed');
+        }
+
+        // 키보드 이벤트 바인딩
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            const key = e.key.toLowerCase();
+
+            if (key === 'escape') {
+                if (state.status === 'PLAYING') pauseGame();
+                else if (state.status === 'PAUSED') resumeGame();
+                return;
+            }
+
+            const laneIndex = CONFIG.KEYS.indexOf(key);
+            if (laneIndex !== -1) {
+                state.keyPressed[laneIndex] = true;
+                handleLanePress(laneIndex);
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            const laneIndex = CONFIG.KEYS.indexOf(key);
+            if (laneIndex !== -1) {
+                state.keyPressed[laneIndex] = false;
+                handleLaneRelease(laneIndex);
+            }
+        });
+
+        // 하단 터치/마우스 패드 이벤트 바인딩
+        document.querySelectorAll('.lane-btn').forEach((btn) => {
+            const lane = parseInt(btn.dataset.lane, 10);
+
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                state.keyPressed[lane] = true;
+                handleLanePress(lane);
+            });
+
+            btn.addEventListener('pointerup', (e) => {
+                e.preventDefault();
+                state.keyPressed[lane] = false;
+                handleLaneRelease(lane);
+            });
+
+            btn.addEventListener('pointerleave', () => {
+                state.keyPressed[lane] = false;
+                handleLaneRelease(lane);
+            });
+        });
+
+        // 9. 이펙트 및 HUD 업데이트 함수
+        function spawnHitParticles(lane, color) {
+            const centerX = lane * laneWidth + laneWidth / 2;
+            for (let i = 0; i < 14; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2 + Math.random() * 6;
+                state.particles.push({
+                    x: centerX,
+                    y: hitLineY,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 2,
+                    size: 2 + Math.random() * 3.5,
+                    color: color,
+                    alpha: 1.0
+                });
+            }
+        }
+
+        function spawnFloatingText(text, color) {
+            state.floatingTexts = [{
+                text: text,
+                color: color,
+                y: hitLineY - 95,
+                alpha: 1.0,
+                scale: 1.35
+            }];
+        }
+
+        function calculateAccuracy() {
+            const total = state.judgments.PERFECT + state.judgments.GREAT + state.judgments.GOOD + state.judgments.MISS;
+            if (total === 0) return 100.0;
+            const weighted = (state.judgments.PERFECT * 1.0) + (state.judgments.GREAT * 0.75) + (state.judgments.GOOD * 0.4);
+            return (weighted / total) * 100;
+        }
+
+        function updateHUD() {
+            hudScore.textContent = String(state.score).padStart(6, '0');
+            hudAcc.textContent = `${calculateAccuracy().toFixed(1)}%`;
+            hudMaxCombo.textContent = state.maxCombo;
+        }
+
+        // 10. 메인 게임 루프 (업데이트 + 캔버스 렌더링)
+        function gameLoop() {
+            if (state.status !== 'PLAYING') return;
+
+            const currentTime = getElapsedTime();
+
+            // 곡 종료 체크
+            if (currentTime >= CONFIG.SONG_DURATION) {
+                finishGame();
+                return;
+            }
+
+            // 진행률 바 업데이트
+            const progress = Math.min(100, (currentTime / CONFIG.SONG_DURATION) * 100);
+            progressBar.style.width = `${progress}%`;
+
+            // 놓친(MISS) 노트 체크
+            for (let i = 0; i < state.notes.length; i++) {
+                const note = state.notes[i];
+                if (!note.hit && !note.missed && (currentTime - note.time) > CONFIG.WINDOWS.MISS) {
+                    note.missed = true;
+                    state.judgments.MISS++;
+                    state.combo = 0;
+                    spawnFloatingText('MISS', '#f43f5e');
+                    updateHUD();
+                }
+            }
+
+            renderCanvas(currentTime);
+            state.animFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // 11. 캔버스 그래픽 렌더링 함수
+        function renderCanvas(currentTime) {
+            ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+            // (1) 레인 구분선 및 배경 그라디언트
+            for (let i = 0; i < CONFIG.LANES; i++) {
+                const x = i * laneWidth;
+
+                // 레인 눌림 빛기둥 효과
+                if (state.laneBeams[i] > 0.01) {
+                    const grad = ctx.createLinearGradient(0, hitLineY, 0, hitLineY - 260);
+                    grad.addColorStop(0, CONFIG.LANE_COLORS[i] + '66');
+                    grad.addColorStop(1, 'transparent');
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(x, hitLineY - 260, laneWidth, 260);
+
+                    if (!state.keyPressed[i]) {
+                        state.laneBeams[i] *= 0.85;
+                    }
+                }
+
+                // 세로 레인 경계선
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvasHeight);
+                ctx.stroke();
+            }
+
+            // (2) 중앙 콤보 카운터 렌더링 (배경 레이어)
+            if (state.combo > 1) {
+                ctx.save();
+                ctx.textAlign = 'center';
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+                ctx.font = '900 76px Orbitron, sans-serif';
+                ctx.fillText(state.combo, canvasWidth / 2, canvasHeight * 0.42);
+
+                ctx.fillStyle = 'rgba(0, 243, 255, 0.35)';
+                ctx.font = '700 14px Orbitron, sans-serif';
+                ctx.fillText('COMBO', canvasWidth / 2, canvasHeight * 0.42 + 24);
+                ctx.restore();
+            }
+
+            // (3) 판정선 (Hit Line) 및 각 레인 타겟 링 렌더링
+            ctx.save();
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#00f3ff';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, hitLineY);
+            ctx.lineTo(canvasWidth, hitLineY);
+            ctx.stroke();
+            ctx.restore();
+
+            for (let i = 0; i < CONFIG.LANES; i++) {
+                const centerX = i * laneWidth + laneWidth / 2;
+                const isPressed = state.keyPressed[i];
+
+                ctx.save();
+                ctx.strokeStyle = CONFIG.LANE_COLORS[i];
+                ctx.lineWidth = isPressed ? 4 : 2;
+                ctx.fillStyle = isPressed ? CONFIG.LANE_COLORS[i] + '55' : 'rgba(15, 23, 42, 0.8)';
+
+                const boxW = laneWidth - 16;
+                const boxH = 22;
+                roundRect(ctx, centerX - boxW / 2, hitLineY - boxH / 2, boxW, boxH, 6);
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // (4) 낙하하는 노트 렌더링
+            const scrollTime = CONFIG.BASE_SCROLL_TIME / state.speedMultiplier;
+            const noteHeight = 20;
+            const notePadding = 8;
+
+            for (let i = 0; i < state.notes.length; i++) {
+                const note = state.notes[i];
+                if (note.hit) continue;
+
+                const timeDiff = note.time - currentTime;
+                // 화면에 보일 범위 내의 노트만 그리기
+                if (timeDiff > scrollTime || timeDiff < -0.3) continue;
+
+                const progress = 1 - (timeDiff / scrollTime);
+                const y = progress * hitLineY;
+                const x = note.lane * laneWidth + notePadding;
+                const w = laneWidth - notePadding * 2;
+                const color = CONFIG.LANE_COLORS[note.lane];
+
+                ctx.save();
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = color;
+                ctx.fillStyle = color;
+
+                roundRect(ctx, x, y - noteHeight / 2, w, noteHeight, 6);
+                ctx.fill();
+
+                // 노트 내부 하이라이트 바
+                ctx.fillStyle = '#ffffff';
+                roundRect(ctx, x + 4, y - 3, w - 8, 6, 3);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // (5) 타격 파티클 렌더링
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= 0.04;
+
+                if (p.alpha <= 0) {
+                    state.particles.splice(i, 1);
+                    continue;
+                }
+
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // (6) 판정 텍스트 (PERFECT, GREAT, GOOD, MISS) 렌더링
+            for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+                const ft = state.floatingTexts[i];
+                ft.y -= 0.7;
+                ft.alpha -= 0.025;
+                ft.scale += (1.0 - ft.scale) * 0.2;
+
+                if (ft.alpha <= 0) {
+                    state.floatingTexts.splice(i, 1);
+                    continue;
+                }
+
+                ctx.save();
+                ctx.globalAlpha = ft.alpha;
+                ctx.translate(canvasWidth / 2, ft.y);
+                ctx.scale(ft.scale, ft.scale);
+                ctx.textAlign = 'center';
+                ctx.font = '900 28px Orbitron, sans-serif';
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = ft.color;
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, 0, 0);
+                ctx.restore();
+            }
+        }
+
+        // 둥근 사각형 헬퍼 함수
+        function roundRect(ctx, x, y, width, height, radius) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+        }
+
+        // 12. UI 버튼 이벤트 리스너 연결
+        document.querySelectorAll('.diff-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.difficulty = btn.dataset.diff;
+            });
+        });
+
+        const speedSlider = document.getElementById('speed-slider');
+        const speedLabel = document.getElementById('speed-label');
+        speedSlider.addEventListener('input', (e) => {
+            state.speedMultiplier = parseFloat(e.target.value);
+            speedLabel.textContent = `${state.speedMultiplier.toFixed(1)}x`;
+        });
+
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-pause').addEventListener('click', pauseGame);
+        document.getElementById('btn-resume').addEventListener('click', resumeGame);
+        document.getElementById('btn-restart-pause').addEventListener('click', startGame);
+        document.getElementById('btn-quit').addEventListener('click', quitToMenu);
+        document.getElementById('btn-retry').addEventListener('click', startGame);
+        document.getElementById('btn-home').addEventListener('click', quitToMenu);
+
+        // 초기 로드 시 캔버스 사이즈 설정
+        window.onload = () => {
+            resizeCanvas();
+        };
+    </script>
+</body>
+</html>
